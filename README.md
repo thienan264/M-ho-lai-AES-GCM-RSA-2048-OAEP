@@ -1,52 +1,64 @@
-# Mã hoá lai cho trao đổi tệp
+# DT002 · Xây dựng quy trình mã hóa lai AES-GCM kết hợp RSA-OAEP cho trao đổi tệp
 
-Nguyên mẫu chạy cục bộ với giao diện web: AES-256-GCM mã hoá nội dung, RSA-2048-OAEP SHA-256 bọc khoá AES, RSA-PSS SHA-256 xác thực gói theo khoá Alice đã tin cậy. Khoá RSA lưu trong keystore PKCS#12 có mật khẩu.
+- **Sinh viên:** Trần Phạm Thiên Ân — MSSV: `1150080127` — Lớp: `11_ĐH_CNPM2`
+- **Học phần:** An toàn và Bảo mật Hệ thống thông tin
+- **Giảng viên hướng dẫn:** ThS. Phạm Trọng Huynh
 
-## Chạy demo
+## Tổng quan
 
-Yêu cầu JDK 21, Maven, Python 3 và OpenSSL. Tại thư mục dự án:
+Dự án triển khai quy trình mã hóa lai giữa hai đầu gửi nhận độc lập (**Alice** và **Bob**) chạy trên Java 21:
+
+- **Mã hóa dữ liệu:** `AES-256-GCM` (mặc định, gói `SECP v1`) và `ChaCha20-Poly1305` (đối chứng, gói `SECP v2`); khóa phiên mới 256 bit, nonce 96 bit, tag xác thực 128 bit.
+- **Bọc khóa phiên:** `RSA-2048-OAEP` (`SHA-256`, `MGF1-SHA-256`, label rỗng).
+- **Xác thực người gửi:** lớp phong bì chữ ký `SSP2` dùng `RSA-2048-PSS` (`SHA-256`, `MGF1-SHA-256`, salt 32 byte); khóa công khai đối tác được ghim sau khi đối chiếu vân tay SHA-256 trên SPKI DER.
+- **Tùy chọn biến thể:** nén `GZIP` trước khi mã hóa (có giới hạn giải nén tối đa 20 MiB).
+
+
+## Yêu cầu môi trường
+
+- **JDK 21**
+- **Apache Maven 3.9+**
+- **Python 3.9+**
+- **OpenSSL / LibreSSL** (cho kiểm thử liên thông OAEP trong JUnit)
+
+## Cài đặt và chạy chương trình
+
+### 1. Chạy toàn bộ kiểm thử JUnit (168 tests)
 
 ```sh
 mvn clean test
-python3 scripts/demo.py init
-python3 scripts/demo.py run
 ```
 
-`init` chỉ chạy một lần để tạo khoá Alice/Bob và yêu cầu mật khẩu ít nhất 12 ký tự. Nếu đã có `.local-keys`, bỏ qua `init`; dùng lại bộ khoá và mật khẩu cũ. Không ghi đè, không xoá khoá để khởi động lại.
+### 2. Khởi chạy demo hai đầu Alice và Bob
 
-Mở **http://127.0.0.1:8080**. Không cần chứng thư TLS hoặc thao tác Keychain. Giữ terminal chạy, nhấn Ctrl+C để dừng. Ứng dụng chỉ bind `127.0.0.1`; không dùng để phục vụ máy khác qua mạng.
-
-Khoá trong `.local-keys/` không đưa vào Git hoặc bản nộp. Public key nằm trong `.cer`; private key trong `.p12`. Sao lưu keystore có bảo vệ; quên mật khẩu hoặc mất khoá có thể mất khả năng giải mã tệp cũ.
-
-## Kiểm thử
+Khởi tạo bộ khóa thử nghiệm cục bộ **một lần duy nhất** (nhập mật khẩu ẩn tối thiểu 12 ký tự):
 
 ```sh
-python3 scripts/verify_data.py
-mvn clean test
-python3 scripts/check_upgrade.py
+python3 scripts/final_demo.py init
 ```
 
-157 kiểm thử JUnit kiểm tra các primitive, cấu trúc gói, giả mạo/sửa đổi, chữ ký và giải nén. `check_upgrade.py` tự tạo khoá tạm, kiểm tra HTTP loopback, chặn Host/Origin không hợp lệ, tách vai trò, nhập public key và đọc gói sau hai lần khởi động; không thay khoá của bạn.
+Chạy đồng thời hai tiến trình với hai kho khóa riêng biệt:
 
-Tab kiểm thử trên web chạy 140 ca AES/OAEP. Đây là đối chiếu dữ liệu sinh cục bộ bằng công cụ NIST, không phải chứng nhận NIST cho toàn hệ thống. Bằng chứng nguồn lịch sử được giữ nguyên; bản snapshot `.java.txt` chỉ phục vụ kiểm tra nguồn cũ trước khi bỏ chú thích.
+```sh
+python3 scripts/final_demo.py run
+```
 
-## Tài liệu
+- **Alice (người gửi):** `http://127.0.0.1:8081`
+- **Bob (người nhận):** `http://127.0.0.1:8082`
+- Nhấn `Ctrl+C` ở cửa sổ terminal để dừng cả hai đầu.
 
-- `docs/03_Hoan_thien_va_thuyet_trinh.md` và `.docx`: quy trình, demo, giới hạn, hướng phát triển.
-- `docs/04_On_tap_RSA_PSS.md`: ôn PSS, salt, fingerprint và sơ đồ từng byte.
-- `presentation/Ma_hoa_lai_Nhom_4_nguoi_5_phut.pptx`: bản trình bày nhóm 4 người, 7 slide chính và 2 slide dự phòng ẩn.
-- `docs/05_Kich_ban_nhom_4_nguoi_5_phut.docx`: lời nói cho 3 lượt 60 giây và kịch bản demo 120 giây.
-- `presentation/1150080127_Bao_cao_GK.pptx`: bản nền dùng để tạo lại slide, không phải trạng thái hiện tại.
-- `artifacts/local-verification/`: bằng chứng kiểm thử bản HTTP cục bộ.
-- `artifacts/run-20261017T154209Z/`: số đo SECP v1 lịch sử, chưa gồm chữ ký PSS.
+Luồng sử dụng nhanh:
+1. Ở cả Alice và Bob, xuất chứng thư `.cer` công khai, đối chiếu vân tay SHA-256 rồi nhập chứng thư đối tác.
+2. Trên Alice, chọn tệp cần gửi, chọn thuật toán (`AES-256-GCM` hoặc `ChaCha20-Poly1305`), tùy chọn nén `GZIP`, bấm **Mã hóa & ký** rồi tải file `.secpkg`.
+3. Trên Bob, tải file `.secpkg` lên, bấm **Kiểm tra chữ ký** rồi **Xác minh & giải mã**, đối chiếu mã SHA-256 của tệp khôi phục.
+4. Có thể mở tab **Kiểm chứng NIST** để chạy trực tiếp 140 ca đối chiếu vector chuẩn NIST ACVP.
 
-Tạo tài liệu NIST: `python3 scripts/create_documents.py`. Tạo slide nhóm và kịch bản: `python3 scripts/create_team_presentation.py`.
-Tạo bộ đo SECP v1 mới: `sh scripts/run_midterm.sh`.
-Tạo bản nộp không chứa khoá cá nhân hoặc bài LAB9: `python3 scripts/package_submission.py`.
 
-## Phạm vi bảo vệ và hướng phát triển
+## Kết quả chính (`artifacts/corpus-20261208T013158Z/`)
 
-Máy và người vận hành được tin cậy. Combined mô phỏng Alice/Bob trong cùng tiến trình; không có đăng nhập nhiều người dùng. Private key ở RAM khi dùng. Chữ ký hợp lệ không bảo đảm tệp sạch mã độc. Chưa có chống replay, thu hồi/luân chuyển khoá tự động hoặc forward secrecy.
+- **140/140** vector NIST ACVP đạt (120 ca `AES-256-GCM` + 20 ca `KTS-OAEP SHA-256`).
+- **168/168** bài kiểm thử JUnit 5 đạt (`BUILD SUCCESS`).
+- **14/14** nhóm kiểm tra HTTP/Chrome đạt.
+- **48/48** ca kiểm thử an toàn khớp kỳ vọng (gồm cả `replay` và `nonce-reuse` để minh họa giới hạn).
+- **31/32** tệp công khai giữ lại sau loại trùng SHA-256 (`Calgary/pic` trùng `Canterbury/ptt5`); **930** phép đo AEAD thô + **3.720** phép đo toàn pipeline = **4.650** lượt khôi phục đúng từng byte.
 
-Hướng 1: đóng gói thành ứng dụng desktop, xử lý tệp và khoá trên từng máy, chỉ gửi gói đã mã hoá và ký.
-Hướng 2: nếu triển khai hệ thống nội bộ có gửi dữ liệu qua mạng tới server, bổ sung HTTPS/TLS, xác thực và phân quyền. Server thực hiện giải mã vẫn có thể đọc bản rõ. HTTP hiện tại chỉ dành cho loopback, không bảo vệ dữ liệu truyền qua LAN/Internet.
