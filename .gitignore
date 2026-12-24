@@ -15,3 +15,9 @@ dist/
 
 **/LAB9*
 ~$*
+
+.venv-final/
+.runtime-final/
+
+# Downloaded public corpora; keep only source manifests in data/
+.benchmark-data/

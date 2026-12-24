@@ -25,18 +25,14 @@ public class SecurePackageEngine {
     public static final int GCM_TAG_LENGTH_BITS = 128;
     public static final int GCM_IV_LENGTH_BYTES = 12;
 
-    /**
-     * Sinh khóa phiên đối xứng AES-256 ngẫu nhiên an toàn.
-     */
+
     public static SecretKey generateAesKey() throws Exception {
         KeyGenerator keyGen = KeyGenerator.getInstance("AES");
         keyGen.init(256, new SecureRandom());
         return keyGen.generateKey();
     }
 
-    /**
-     * Sinh vector khởi tạo IV 12 bytes ngẫu nhiên an toàn.
-     */
+
     public static byte[] generateIv() {
         byte[] iv = new byte[GCM_IV_LENGTH_BYTES];
         new SecureRandom().nextBytes(iv);
@@ -53,7 +49,13 @@ public class SecurePackageEngine {
      * @return Toàn bộ mảng byte gói tệp .secpkg hoàn chỉnh
      */
     public static byte[] pack(byte[] plainData, String originalFilename, PublicKey recipientPublicKey, boolean useGzip) throws Exception {
+        return pack(plainData, originalFilename, recipientPublicKey, useGzip, PayloadCipher.AES_GCM);
+    }
+
+    /** Same RSA key transport, framing and GZIP policy for a controlled payload-cipher comparison. */
+    public static byte[] pack(byte[] plainData, String originalFilename, PublicKey recipientPublicKey, boolean useGzip, PayloadCipher payloadCipher) throws Exception {
         if (plainData == null) throw new IllegalArgumentException("Plaintext is null");
+        if (payloadCipher == null) throw new IllegalArgumentException("Payload cipher is null");
 
         byte[] payloadToEncrypt = useGzip ? GzipUtil.compress(plainData) : plainData;
         byte flag = useGzip ? FLAG_VARIANT_GZIP : FLAG_BASELINE;
@@ -75,7 +77,7 @@ public class SecurePackageEngine {
 
         ByteArrayOutputStream headerOut = new ByteArrayOutputStream();
         headerOut.write(MAGIC_HEADER);
-        headerOut.write(CURRENT_VERSION);
+        headerOut.write(payloadCipher.packageVersion());
         headerOut.write(flag);
 
 
@@ -98,7 +100,7 @@ public class SecurePackageEngine {
         byte[] headerBytes = headerOut.toByteArray();
 
 
-        byte[] ciphertextWithTag = AesGcm.encrypt(aesKey.getEncoded(), iv, headerBytes, payloadToEncrypt);
+        byte[] ciphertextWithTag = payloadCipher.encrypt(aesKey.getEncoded(), iv, headerBytes, payloadToEncrypt);
 
 
         ByteArrayOutputStream pkgOut = new ByteArrayOutputStream();
@@ -136,9 +138,7 @@ public class SecurePackageEngine {
 
 
         byte version = buffer.get();
-        if (version != CURRENT_VERSION) {
-            throw new SecurityException("Phiên bản gói tệp không được hỗ trợ (Version: " + version + ")");
-        }
+        PayloadCipher payloadCipher = PayloadCipher.fromVersion(version);
 
 
         byte flags = buffer.get();
@@ -182,12 +182,12 @@ public class SecurePackageEngine {
         buffer.get(ciphertextWithTag);
 
 
-        byte[] decryptedPayload = AesGcm.decrypt(aesKey.getEncoded(), iv, headerBytes, ciphertextWithTag);
+        byte[] decryptedPayload = payloadCipher.decrypt(aesKey.getEncoded(), iv, headerBytes, ciphertextWithTag);
 
 
         byte[] finalPlainData = isGzip ? GzipUtil.decompress(decryptedPayload) : decryptedPayload;
 
-        return new SecurePackageResult(finalPlainData, originalFilename, isGzip, packageBytes.length);
+        return new SecurePackageResult(finalPlainData, originalFilename, isGzip, packageBytes.length, payloadCipher.name());
     }
 
 }

@@ -4,12 +4,12 @@
     <modelVersion>4.0.0</modelVersion>
 
     <groupId>vn.edu.atbm</groupId>
-    <artifactId>atbm-midterm-1150080127</artifactId>
-    <version>1.0.0-MIDTERM</version>
+    <artifactId>atbm-final-1150080127</artifactId>
+    <version>2.0.0-FINAL</version>
     <packaging>jar</packaging>
 
-    <name>atbm-midterm-1150080127</name>
-    <description>Mã hóa lai AES-GCM kết hợp RSA-OAEP cho trao đổi tệp - Giữa kỳ ATBM - MSSV: 1150080127</description>
+    <name>atbm-final-1150080127</name>
+    <description>Mã hóa lai AES-GCM kết hợp RSA-OAEP cho trao đổi tệp - Cuối kỳ ATBM - MSSV: 1150080127</description>
 
     <properties>
         <maven.compiler.source>21</maven.compiler.source>

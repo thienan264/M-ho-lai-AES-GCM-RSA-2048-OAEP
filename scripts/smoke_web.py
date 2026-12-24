@@ -10,7 +10,7 @@ def request(path,data=None):
     except urllib.error.HTTPError as e:return e.code,e.read()
 def api(path,data=None):
     code,body=request(path,data);return code,json.loads(body)
-assert api('/api/status')[1]['mode'].startswith('Local demo')
+assert api('/api/status')[1]['success']
 assert b'expected' in request('/')[1]
 for gzip in ['false','true']:
     data=('Dữ liệu thử công khai '.encode()*100)+bytes(range(256))

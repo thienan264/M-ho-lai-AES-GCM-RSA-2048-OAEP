@@ -25,8 +25,19 @@ public final class CryptoApiController implements HttpHandler {
             }
             if(origin!=null && !origin.equals("http://"+host)) {json(ex,403,Map.of("success",false,"error","Cross-origin request rejected"));return;}
             String path=ex.getRequestURI().getPath();var q=query(ex.getRequestURI());
-            if(path.equals("/api/status")){json(ex,200,service.status());return;}
+            if(path.equals("/api/status") && ex.getRequestMethod().equals("GET")){json(ex,200,service.status());return;}
             if(path.equals("/api/nist")&&ex.getRequestMethod().equals("GET")){json(ex,200,service.runNistValidation());return;}
+            if(path.equals("/api/certificate") && ex.getRequestMethod().equals("GET")) {
+                byte[] certificate=service.ownCertificate();
+                ex.getResponseHeaders().set("Content-Type","application/x-pem-file");
+                ex.getResponseHeaders().set("Content-Disposition","attachment; filename=\""+("receiver".equals(System.getProperty("demo.role"))?"bob":"alice")+".cer\"");
+                ex.sendResponseHeaders(200,certificate.length);ex.getResponseBody().write(certificate);return;
+            }
+            if(path.equals("/api/trust") && ex.getRequestMethod().equals("POST")) {
+                byte[] certificate=ex.getRequestBody().readNBytes(32769);
+                if(certificate.length>32768){json(ex,413,Map.of("success",false,"error","Certificate limit: 32 KiB"));return;}
+                json(ex,200,service.trustPeer(certificate,q.getOrDefault("fingerprint","")));return;
+            }
             if(path.equals("/api/download")&&ex.getRequestMethod().equals("GET")){
                 var file=service.getCachedFile(q.getOrDefault("id",""));if(file==null){json(ex,404,Map.of("success",false,"error","Artifact not found; restart/eviction may remove it"));return;}
                 String name=URLEncoder.encode(file.filename(),StandardCharsets.UTF_8).replace("+","%20");
@@ -34,19 +45,20 @@ public final class CryptoApiController implements HttpHandler {
 
                 ex.sendResponseHeaders(200,file.data().length);ex.getResponseBody().write(file.data());return;
             }
-            if(!Set.of("/api/encrypt","/api/decrypt","/api/decrypt-unauthorized").contains(path)){json(ex,404,Map.of("success",false,"error","Unknown endpoint"));return;}
+            if(!Set.of("/api/encrypt","/api/decrypt","/api/decrypt-unauthorized","/api/verify").contains(path)){json(ex,404,Map.of("success",false,"error","Unknown endpoint"));return;}
             if(!ex.getRequestMethod().equals("POST")){json(ex,405,Map.of("success",false,"error","POST required"));return;}
             if(path.equals("/api/encrypt") && "receiver".equals(System.getProperty("demo.role")))throw new SecurityException("Receiver role");
             byte[] body=ex.getRequestBody().readNBytes(MAX_UPLOAD+1);
             if(body.length>MAX_UPLOAD){json(ex,413,Map.of("success",false,"error","Demo limit: 20 MiB"));return;}
             if(path.equals("/api/encrypt") && body.length>20*1024*1024){json(ex,413,Map.of("success",false,"error","Plaintext limit: 20 MiB"));return;}
             var result=switch(path){
-                case "/api/encrypt" -> service.encryptFile(body,q.getOrDefault("filename","document.bin"),Boolean.parseBoolean(q.getOrDefault("gzip","false")));
+                case "/api/encrypt" -> service.encryptFile(body,q.getOrDefault("filename","document.bin"),Boolean.parseBoolean(q.getOrDefault("gzip","false")),vn.edu.atbm.mssv1150080127.crypto.PayloadCipher.fromId(q.getOrDefault("cipher","AES_GCM")));
                 case "/api/decrypt" -> service.decryptFile(body);
+                case "/api/verify" -> service.verifyFile(body);
                 default -> service.decryptUnauthorized(body);
             };
             json(ex,200,result);
-        } catch(Exception e){json(ex,400,Map.of("success",false,"error","Gói hoặc yêu cầu không hợp lệ; không trả bản rõ.","reason",e.getClass().getSimpleName()));}
+        } catch(Exception e){json(ex,400,Map.of("success",false,"error","Gói hoặc yêu cầu không hợp lệ; không trả bản rõ."));}
         finally{ex.close();}
     }
     private Map<String,String> query(URI uri){Map<String,String> q=new HashMap<>();if(uri.getRawQuery()!=null)for(String pair:uri.getRawQuery().split("&")){String[] p=pair.split("=",2);q.put(URLDecoder.decode(p[0],StandardCharsets.UTF_8),p.length==2?URLDecoder.decode(p[1],StandardCharsets.UTF_8):"");}return q;}

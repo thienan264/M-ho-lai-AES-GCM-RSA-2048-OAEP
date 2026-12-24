@@ -10,13 +10,21 @@ public class SecurePackageResult {
     private final String originalFilename;
     private final boolean compressed;
     private final int packageSize;
+    private final String payloadCipher;
 
     public SecurePackageResult(byte[] plainData, String originalFilename, boolean compressed, int packageSize) {
+        this(plainData, originalFilename, compressed, packageSize, "AES_GCM");
+    }
+
+    public SecurePackageResult(byte[] plainData, String originalFilename, boolean compressed, int packageSize, String payloadCipher) {
         this.plainData = plainData;
         this.originalFilename = originalFilename;
         this.compressed = compressed;
         this.packageSize = packageSize;
+        this.payloadCipher = payloadCipher;
     }
+
+    public String getPayloadCipher() { return payloadCipher; }
 
     public byte[] getPlainData() {
         return plainData;
